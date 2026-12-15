@@ -39,7 +39,8 @@
     <section class="stats" aria-label="Shop overview"><div class="stat"><span>Starting cash</span><strong>€100.00</strong></div><div class="stat"><span>Current cash</span><strong id="cashStat">€100.00</strong></div><div class="stat"><span>Total cookies sold</span><strong id="soldStat">0 <em>cookies</em></strong></div><div class="stat"><span>Days traded</span><strong id="tradedStat">0 <em>/ 30</em></strong></div></section>
     <main class="main-grid">
       <section class="card" id="planCard"><div class="card-head"><div><h2>Plan today's bake</h2><p>Choose your recipe for the day.</p></div><span class="tiny-tag">Day <span id="cardDay">1</span></span></div>
-        <div class="control"><div class="control-top"><label for="batch">Cookies to bake</label><output id="batchOut">40 cookies</output></div><input id="batch" type="range" min="0" max="200" step="5" value="40"><div class="range-scale"><span>0</span><span>200 cookies</span></div><div class="hint">Ingredients and baking cost €0.50 per cookie.</div></div>
+        <div class="control"><div class="control-top"><label for="cookieType">Cookie recipe</label></div><div class="unit-box"><select id="cookieType" aria-label="Cookie recipe" style="width:100%;border:0;padding:11px 12px;background:transparent;color:var(--ink);font-weight:650"><option value="classic">Classic chocolate chip · €0.50 cost</option><option value="cinnamon">Cinnamon swirl · €0.70 cost</option><option value="almond">Almond butter · €0.90 cost</option></select></div><div class="hint" id="recipeHint">A neighborhood favorite · suggested price €2.00</div></div>
+        <div class="control"><div class="control-top"><label for="batch">Cookies to bake</label><output id="batchOut">40 cookies</output></div><input id="batch" type="range" min="0" max="200" step="5" value="40"><div class="range-scale"><span>0</span><span>200 cookies</span></div><div class="hint" id="unitCostHint">Ingredients and baking cost €0.50 per cookie.</div></div>
         <div class="control"><div class="control-top"><label for="price">Price per cookie</label></div><div class="unit-box"><span>€</span><input id="price" type="number" min="0.5" max="10" step="0.25" value="2.00" aria-label="Price per cookie in euros"></div><div class="hint">Set a price from €0.50 to €10.00.</div></div>
         <div class="control"><div class="control-top"><label for="ad">Advertising budget</label><output id="adOut">€5.00</output></div><input id="ad" type="range" min="0" max="40" step="1" value="5"><div class="range-scale"><span>€0</span><span>€40</span></div><div class="hint">More advertising brings more people to your shop.</div></div>
         <div class="forecast"><p>Estimated neighborhood demand<br>Changes with your price and advertising.</p><strong id="demandOut">— cookies</strong></div><p class="error" id="error" role="alert"></p><button class="bake-btn" id="tradeBtn">Bake &amp; open shop <span aria-hidden="true">→</span></button>
@@ -54,16 +55,18 @@
   <div class="overlay" id="endOverlay" role="dialog" aria-modal="true" aria-labelledby="endTitle"><div class="modal"><div class="emoji">🏆</div><p class="eyebrow">Your 30-day story</p><h2 id="endTitle">What a run!</h2><p id="endMessage">You kept the ovens warm and the neighborhood happy.</p><div class="final-score"><span>Final cash</span><strong id="finalCash">€0.00</strong></div><p id="endDetails"></p><button class="next-btn" id="restartBtn">Start a new shop</button></div></div>
   <script>
     (()=>{
-      const DAYS=30, START=100, COST=.5;
+      const DAYS=30, START=100;
+      const RECIPES={classic:{name:'Classic chocolate chip',cost:.5,price:2,description:'A neighborhood favorite'},cinnamon:{name:'Cinnamon swirl',cost:.7,price:2.5,description:'Warm cinnamon with a soft center'},almond:{name:'Almond butter',cost:.9,price:3,description:'Rich, nutty, and a little special'}};
       let day=1, cash=START, totalSold=0, history=[], awaitingNext=false, ended=false;
       const $=id=>document.getElementById(id), money=n=>`€${n.toFixed(2)}`;
-      const batch=$('batch'), price=$('price'), ad=$('ad');
+      const batch=$('batch'), price=$('price'), ad=$('ad'), cookieType=$('cookieType');
+      function recipe(){return RECIPES[cookieType.value]||RECIPES.classic}
       function priceValue(){return Math.min(10,Math.max(.5,Number(price.value)||.5))}
       function demandEstimate(p=priceValue(),a=Number(ad.value),d=day){
         const season=1+Math.sin((d-1)/29*Math.PI)*.16;
         return Math.max(0,Math.round((42*Math.exp(-.31*(p-2))+a*2.25+season*4)));
       }
-      function updatePlan(){ $('batchOut').textContent=`${batch.value} cookies`; $('adOut').textContent=money(Number(ad.value)); $('demandOut').textContent=`~${demandEstimate()} cookies`; }
+      function updatePlan(){ $('batchOut').textContent=`${batch.value} cookies`; $('adOut').textContent=money(Number(ad.value)); $('demandOut').textContent=`~${demandEstimate()} cookies`; $('recipeHint').textContent=`${recipe().description} · suggested price ${money(recipe().price)}`;$('unitCostHint').textContent=`Ingredients and baking cost ${money(recipe().cost)} per cookie.`; }
       function updateCash(){ $('cashTop').textContent=money(cash); $('cashStat').textContent=money(cash); }
       function setError(t){$('error').textContent=t}
       function showCustomers(sold){
@@ -78,25 +81,25 @@
       }
       function trade(){
         if(ended||awaitingNext)return;
-        const baked=Number(batch.value), p=priceValue(), spend=Number(ad.value), production=baked*COST, expense=production+spend;
+        const baked=Number(batch.value), p=priceValue(), spend=Number(ad.value), chosen=recipe(), production=baked*chosen.cost, expense=production+spend;
         if(!Number.isFinite(Number(price.value))||Number(price.value)<.5||Number(price.value)>10){setError('Choose a cookie price between €0.50 and €10.00.');price.focus();return}
         if(expense>cash+1e-9){setError(`This plan costs ${money(expense)} but you have ${money(cash)}. Lower the batch or advertising.`);return}
         setError('');
         const demand=demandEstimate(p,spend), sold=Math.min(baked,demand), revenue=sold*p, profit=revenue-expense;
         cash=+(cash+profit).toFixed(2); totalSold+=sold;
-        const entry={day,baked,sold,demand,price:p,ad:spend,production,revenue,expense,profit,cash};history.unshift(entry);
+        const entry={day,baked,sold,demand,cookieName:chosen.name,unitCost:chosen.cost,price:p,ad:spend,production,revenue,expense,profit,cash};history.unshift(entry);
         updateCash();$('soldStat').innerHTML=`${totalSold.toLocaleString()} <em>cookies</em>`;$('tradedStat').innerHTML=`${history.length} <em>/ 30</em>`;
         $('emptyState').style.display='none';$('result').classList.add('show');showCustomers(sold);$('ledgerTag').textContent='Closed';$('resultTitle').textContent=`Day ${day} complete`;$('resultSubtitle').textContent=sold===0?'A quiet day at the shop':sold===baked&&demand>baked?'A sellout! The neighborhood wanted more.':'Thanks for bringing the neighborhood in.';
-        $('soldBadge').textContent=`${sold} sold`;$('rSold').textContent=`${sold} cookies`; $('rRevenue').textContent=money(revenue);$('rProduction').textContent=money(production);$('rAd').textContent=money(spend);$('rExpenses').textContent=money(expense);$('rProfit').textContent=(profit>=0?'+':'')+money(profit);$('rCash').textContent=money(cash);
+        $('soldBadge').textContent=`${sold} sold`;$('resultSubtitle').textContent=`${chosen.name} · ${money(p)} each`;$('rSold').textContent=`${sold} ${chosen.name.toLowerCase()} cookies`; $('rRevenue').textContent=money(revenue);$('rProduction').textContent=money(production);$('rAd').textContent=money(spend);$('rExpenses').textContent=money(expense);$('rProfit').textContent=(profit>=0?'+':'')+money(profit);$('rCash').textContent=money(cash);
         $('profitRow').classList.toggle('negative',profit<0);
         $('resultNote').textContent=sold===baked&&demand>baked?`You sold every cookie, and about ${demand-baked} more customers were looking. Consider baking a bigger batch tomorrow.`:sold<baked?`You baked ${baked-sold} extra cookie${baked-sold===1?'':'s'} that didn't sell. A smaller batch could save on ingredients.`:`Your batch matched today's demand. Check tomorrow's estimate before you bake.`;
         renderHistory();awaitingNext=true;$('tradeBtn').disabled=true;$('nextBtn').textContent=day===DAYS?'See your 30-day results →':`Plan day ${day+1} →`; $('nextBtn').focus();
       }
-      function renderHistory(){ $('historyTag').textContent=`${history.length} day${history.length===1?'':'s'} logged`; $('logList').innerHTML=history.map(x=>`<div class="log-row"><strong>Day ${x.day}</strong><span>${x.sold} cookies</span><span>${money(x.revenue)}</span><strong class="${x.profit>=0?'pos':'neg'}">${x.profit>=0?'+':''}${money(x.profit)}</strong><span>${money(x.cash)}</span></div>`).join(''); }
+      function renderHistory(){ $('historyTag').textContent=`${history.length} day${history.length===1?'':'s'} logged`; $('logList').innerHTML=history.map(x=>`<div class="log-row"><strong>Day ${x.day}</strong><span>${x.sold} ${x.cookieName.split(' ')[0]}</span><span>${money(x.revenue)}</span><strong class="${x.profit>=0?'pos':'neg'}">${x.profit>=0?'+':''}${money(x.profit)}</strong><span>${money(x.cash)}</span></div>`).join(''); }
       function nextDay(){if(!awaitingNext)return;awaitingNext=false;if(day>=DAYS){finish();return}day++;$('dayLabel').textContent=day;$('cardDay').textContent=day;$('ledgerTag').textContent='Ready';$('emptyState').style.display='grid';$('result').classList.remove('show');$('tradeBtn').disabled=false;batch.value=40;ad.value=5;setError('');updatePlan();$('planCard').scrollIntoView({behavior:'smooth',block:'start'});batch.focus();}
       function finish(){ended=true;const net=cash-START; $('endTitle').textContent=cash>=START?'A sweet success!':'Every shop has its seasons.';$('endMessage').textContent=cash>=START?'Your little bakery made it through all 30 days with cash to show for it.':'You kept the shop open for 30 days. Take what you learned into your next run.';$('finalCash').textContent=money(cash);$('endDetails').textContent=`You sold ${totalSold.toLocaleString()} cookies and ${net>=0?'grew':'changed'} your starting cash by ${money(Math.abs(net))}.`; $('endOverlay').classList.add('show');$('restartBtn').focus();}
-      function restart(){day=1;cash=START;totalSold=0;history=[];awaitingNext=false;ended=false;$('endOverlay').classList.remove('show');$('dayLabel').textContent='1';$('cardDay').textContent='1';$('tradeBtn').disabled=false;$('ledgerTag').textContent='Ready';$('emptyState').style.display='grid';$('result').classList.remove('show');$('logList').innerHTML='';$('historyTag').textContent='No days yet';$('soldStat').innerHTML='0 <em>cookies</em>';$('tradedStat').innerHTML='0 <em>/ 30</em>';batch.value=40;ad.value=5;price.value='2.00';setError('');updateCash();updatePlan();$('planCard').scrollIntoView({behavior:'smooth',block:'start'});batch.focus();}
-      batch.addEventListener('input',updatePlan);ad.addEventListener('input',updatePlan);price.addEventListener('input',updatePlan);$('tradeBtn').addEventListener('click',trade);$('nextBtn').addEventListener('click',nextDay);$('restartBtn').addEventListener('click',restart);updatePlan();
+      function restart(){day=1;cash=START;totalSold=0;history=[];awaitingNext=false;ended=false;$('endOverlay').classList.remove('show');$('dayLabel').textContent='1';$('cardDay').textContent='1';$('tradeBtn').disabled=false;$('ledgerTag').textContent='Ready';$('emptyState').style.display='grid';$('result').classList.remove('show');$('logList').innerHTML='';$('historyTag').textContent='No days yet';$('soldStat').innerHTML='0 <em>cookies</em>';$('tradedStat').innerHTML='0 <em>/ 30</em>';batch.value=40;ad.value=5;cookieType.value='classic';price.value='2.00';setError('');updateCash();updatePlan();$('planCard').scrollIntoView({behavior:'smooth',block:'start'});batch.focus();}
+      cookieType.addEventListener('change',()=>{price.value=recipe().price.toFixed(2);updatePlan()});batch.addEventListener('input',updatePlan);ad.addEventListener('input',updatePlan);price.addEventListener('input',updatePlan);$('tradeBtn').addEventListener('click',trade);$('nextBtn').addEventListener('click',nextDay);$('restartBtn').addEventListener('click',restart);updatePlan();
     })();
   </script>
 </body>
